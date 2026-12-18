@@ -1,0 +1,192 @@
+#!/bin/bash
+set -euo pipefail
+
+/usr/local/bin/common-prep.sh
+
+%{ if !bootstrap_cluster ~}
+echo "=== bootstrap_cluster=false: skipping kubeadm init/join ==="
+exit 0
+%{ endif ~}
+
+%{ if cp_index == 0 ~}
+echo "=== Initializing primary control plane (cp-0) ==="
+
+NODE_IP=$(hostname -I | awk '{print $1}')
+
+cat <<EOF > /etc/kubernetes/kubeadm-config.yaml
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+bootstrapTokens:
+  - token: "${kubeadm_token}"
+    ttl: "24h0m0s"
+certificateKey: "${kubeadm_cert_key}"
+localAPIEndpoint:
+  advertiseAddress: "$NODE_IP"
+  bindPort: 6443
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: "${cluster_name}"
+controlPlaneEndpoint: "$NODE_IP:6443"
+networking:
+  podSubnet: "${pod_cidr}"
+  serviceSubnet: "${service_cidr}"
+%{ if enable_cks_tooling ~}
+apiServer:
+  extraArgs:
+    - name: audit-policy-file
+      value: /etc/kubernetes/audit/audit-policy.yaml
+    - name: audit-log-path
+      value: /var/log/kubernetes/audit/audit.log
+    - name: audit-log-maxage
+      value: "7"
+    - name: audit-log-maxbackup
+      value: "3"
+    - name: audit-log-maxsize
+      value: "50"
+  extraVolumes:
+    - name: audit-policy
+      hostPath: /etc/kubernetes/audit
+      mountPath: /etc/kubernetes/audit
+      readOnly: true
+      pathType: DirectoryOrCreate
+    - name: audit-logs
+      hostPath: /var/log/kubernetes/audit
+      mountPath: /var/log/kubernetes/audit
+      readOnly: false
+      pathType: DirectoryOrCreate
+%{ endif ~}
+EOF
+
+kubeadm init --config /etc/kubernetes/kubeadm-config.yaml --upload-certs
+
+mkdir -p /root/.kube "/home/${vm_user}/.kube"
+cp -i /etc/kubernetes/admin.conf /root/.kube/config
+cp -i /etc/kubernetes/admin.conf "/home/${vm_user}/.kube/config"
+chown -R "${vm_user}:${vm_user}" "/home/${vm_user}/.kube"
+
+export KUBECONFIG=/etc/kubernetes/admin.conf
+
+%{ if enable_gateway_api ~}
+echo "=== Installing Kubernetes Gateway API CRDs ==="
+kubectl apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.2.1/standard-install.yaml
+%{ endif ~}
+
+%{ if cni == "cilium" ~}
+echo "=== Installing Cilium CNI ==="
+CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+CLI_ARCH=amd64
+curl -L --fail --remote-name-all "https://github.com/cilium/cilium-cli/releases/download/$${CILIUM_CLI_VERSION}/cilium-linux-$${CLI_ARCH}.tar.gz"
+tar xzvfC "cilium-linux-$${CLI_ARCH}.tar.gz" /usr/local/bin
+rm -f "cilium-linux-$${CLI_ARCH}.tar.gz"
+
+CILIUM_ARGS=(
+  --set "ipam.operator.clusterPoolIPv4PodCIDRList=${pod_cidr}"
+)
+%{ if enable_cilium_hubble ~}
+CILIUM_ARGS+=(
+  --set hubble.enabled=true
+  --set hubble.relay.enabled=true
+  --set hubble.ui.enabled=true
+)
+%{ endif ~}
+%{ if enable_gateway_api ~}
+CILIUM_ARGS+=(
+  --set kubeProxyReplacement=true
+  --set gatewayAPI.enabled=true
+)
+%{ endif ~}
+
+cilium install "$${CILIUM_ARGS[@]}"
+
+%{ if enable_cilium_hubble ~}
+HUBBLE_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/hubble/master/stable.txt)
+curl -L --fail --remote-name-all "https://github.com/cilium/hubble/releases/download/$${HUBBLE_VERSION}/hubble-linux-amd64.tar.gz"
+tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin
+rm -f hubble-linux-amd64.tar.gz
+%{ endif ~}
+
+%{ endif ~}
+
+%{ if cni == "calico" ~}
+echo "=== Installing Calico CNI ==="
+kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.1/manifests/tigera-operator.yaml
+cat <<EOF | kubectl apply -f -
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  calicoNetwork:
+    ipPools:
+      - name: default-ipv4-ippool
+        blockSize: 26
+        cidr: ${pod_cidr}
+        encapsulation: VXLANCrossSubnet
+        natOutgoing: Enabled
+        nodeSelector: all()
+EOF
+%{ endif ~}
+
+%{ if enable_addons ~}
+echo "=== Installing Helm, metrics-server, and local-path-provisioner ==="
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+# metrics-server (patched for homelab self-signed kubelet certs)
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl -n kube-system patch deployment metrics-server --type='json' \
+  -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--kubelet-insecure-tls"}]'
+
+# local-path-provisioner for dynamic PVCs
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.30/deploy/local-path-storage.yaml
+kubectl patch storageclass local-path -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+%{ endif ~}
+
+%{ if enable_metallb ~}
+echo "=== Installing MetalLB (range: ${metallb_ip_range}) ==="
+kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
+kubectl -n metallb-system wait --for=condition=ready pod --selector=app=metallb --timeout=180s || true
+cat <<EOF | kubectl apply -f -
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: homelab-pool
+  namespace: metallb-system
+spec:
+  addresses:
+    - ${metallb_ip_range}
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: homelab-l2
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - homelab-pool
+EOF
+%{ endif ~}
+
+echo "=== Primary control plane bootstrap complete ==="
+
+%{ else ~}
+echo "=== Waiting for primary control plane (${primary_cp_ip}:6443) ==="
+until curl -sk --max-time 3 "https://${primary_cp_ip}:6443/healthz" >/dev/null 2>&1; do
+  echo "Waiting for API server at ${primary_cp_ip}:6443..."
+  sleep 5
+done
+
+echo "=== Joining Kubernetes cluster as HA control plane (cp-${cp_index}) ==="
+kubeadm join "${primary_cp_ip}:6443" \
+  --token "${kubeadm_token}" \
+  --discovery-token-unsafe-skip-ca-verification \
+  --control-plane \
+  --certificate-key "${kubeadm_cert_key}"
+
+mkdir -p /root/.kube "/home/${vm_user}/.kube"
+cp -i /etc/kubernetes/admin.conf /root/.kube/config
+cp -i /etc/kubernetes/admin.conf "/home/${vm_user}/.kube/config"
+chown -R "${vm_user}:${vm_user}" "/home/${vm_user}/.kube"
+
+echo "=== Secondary control plane joined successfully ==="
+%{ endif ~}

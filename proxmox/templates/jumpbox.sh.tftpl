@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+echo "=== Installing exam workstation / jumpbox tools ==="
+apt-get update
+apt-get install -y \
+  apt-transport-https \
+  ca-certificates \
+  curl \
+  gpg \
+  jq \
+  vim \
+  tmux \
+  git \
+  net-tools \
+  dnsutils \
+  tcpdump \
+  bash-completion \
+  qemu-guest-agent \
+  etcd-client
+
+systemctl enable --now qemu-guest-agent
+
+# kubectl
+mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL "https://pkgs.k8s.io/core:/stable:/v${kubernetes_version}/deb/Release.key" | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v${kubernetes_version}/deb/ /" > /etc/apt/sources.list.d/kubernetes.list
+apt-get update
+apt-get install -y kubectl
+
+# helm
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+
+# k9s
+K9S_VERSION=$(curl -s https://api.github.com/repos/derailed/k9s/releases/latest | jq -r .tag_name)
+curl -L --fail "https://github.com/derailed/k9s/releases/download/$${K9S_VERSION}/k9s_Linux_amd64.tar.gz" | tar xz -C /usr/local/bin k9s
+
+# kubectx & kubens
+git clone --depth 1 https://github.com/ahmetb/kubectx /opt/kubectx
+ln -sf /opt/kubectx/kubectx /usr/local/bin/kubectx
+ln -sf /opt/kubectx/kubens /usr/local/bin/kubens
+
+# cilium & hubble CLIs
+CILIUM_CLI_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+curl -L --fail "https://github.com/cilium/cilium-cli/releases/download/$${CILIUM_CLI_VERSION}/cilium-linux-amd64.tar.gz" | tar xz -C /usr/local/bin
+HUBBLE_VERSION=$(curl -s https://raw.githubusercontent.com/cilium/hubble/master/stable.txt)
+curl -L --fail "https://github.com/cilium/hubble/releases/download/$${HUBBLE_VERSION}/hubble-linux-amd64.tar.gz" | tar xz -C /usr/local/bin
+
+# trivy
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+USER_HOME="/home/${vm_user}"
+cat <<'EOF' >> "$USER_HOME/.bashrc"
+
+source <(kubectl completion bash)
+alias k=kubectl
+complete -o default -F __start_kubectl k
+export KUBE_EDITOR=vim
+EOF
+
+echo "=== Jumpbox setup complete ==="

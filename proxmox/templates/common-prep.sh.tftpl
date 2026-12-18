@@ -1,0 +1,102 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+echo "=== [1/6] Configuring kernel modules and sysctl ==="
+cat <<EOF > /etc/modules-load.d/k8s.conf
+overlay
+br_netfilter
+EOF
+
+modprobe overlay
+modprobe br_netfilter
+
+cat <<EOF > /etc/sysctl.d/99-kubernetes-cri.conf
+net.bridge.bridge-nf-call-iptables  = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+net.ipv4.ip_forward                 = 1
+EOF
+
+sysctl --system
+
+echo "=== [2/6] Disabling swap ==="
+swapoff -a
+sed -i '/ swap / s/^\(.*\)$/#\1/g' /etc/fstab
+
+echo "=== [3/6] Installing base packages and containerd ==="
+apt-get update
+apt-get install -y \
+  apt-transport-https \
+  ca-certificates \
+  curl \
+  gpg \
+  jq \
+  net-tools \
+  socat \
+  conntrack \
+  bash-completion \
+  qemu-guest-agent \
+  containerd
+
+systemctl enable --now qemu-guest-agent
+
+mkdir -p /etc/containerd
+containerd config default > /etc/containerd/config.toml
+sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
+systemctl enable --now containerd
+systemctl restart containerd
+
+echo "=== [4/6] Installing kubelet, kubeadm, kubectl (v${kubernetes_version}) ==="
+mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL "https://pkgs.k8s.io/core:/stable:/v${kubernetes_version}/deb/Release.key" | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v${kubernetes_version}/deb/ /" > /etc/apt/sources.list.d/kubernetes.list
+
+apt-get update
+apt-get install -y kubelet kubeadm kubectl
+apt-mark hold kubelet kubeadm kubectl
+systemctl enable --now kubelet
+
+echo "=== [5/6] Configuring shell convenience for ${vm_user} ==="
+USER_HOME="/home/${vm_user}"
+cat <<'EOF' >> "$USER_HOME/.bashrc"
+
+# Kubernetes exam convenience
+source <(kubectl completion bash)
+alias k=kubectl
+complete -o default -F __start_kubectl k
+export KUBE_EDITOR=vim
+EOF
+
+%{ if enable_cks_tooling ~}
+echo "=== [6/6] Installing CKS security tooling & audit policy ==="
+apt-get install -y apparmor-utils etcd-client
+
+# Install Trivy
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+# Prepare Kubernetes audit logging policy & log directory
+mkdir -p /etc/kubernetes/audit /var/log/kubernetes/audit
+cat <<'EOF' > /etc/kubernetes/audit/audit-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - "RequestReceived"
+rules:
+  - level: RequestResponse
+    resources:
+      - group: ""
+        resources: ["pods", "secrets", "configmaps"]
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["nodes", "services", "namespaces"]
+  - level: Metadata
+    omitStages:
+      - "RequestReceived"
+EOF
+%{ else ~}
+echo "=== [6/6] Skipping CKS tooling (enable_cks_tooling=false) ==="
+%{ endif ~}
+
+echo "=== Common node preparation complete ==="

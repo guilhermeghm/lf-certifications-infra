@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+/usr/local/bin/common-prep.sh
+
+%{ if !bootstrap_cluster ~}
+echo "=== bootstrap_cluster=false: skipping kubeadm join ==="
+exit 0
+%{ endif ~}
+
+echo "=== Waiting for primary control plane (${primary_cp_ip}:6443) ==="
+until curl -sk --max-time 3 "https://${primary_cp_ip}:6443/healthz" >/dev/null 2>&1; do
+  echo "Waiting for API server at ${primary_cp_ip}:6443..."
+  sleep 5
+done
+
+echo "=== Joining Kubernetes cluster as worker ==="
+kubeadm join "${primary_cp_ip}:6443" \
+  --token "${kubeadm_token}" \
+  --discovery-token-unsafe-skip-ca-verification
+
+echo "=== Worker node joined successfully ==="
