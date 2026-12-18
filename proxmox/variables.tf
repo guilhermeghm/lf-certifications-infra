@@ -45,9 +45,15 @@ variable "proxmox_nodes" {
 }
 
 variable "vm_datastore" {
-  description = "Proxmox datastore for VM disks (e.g., local-lvm, ceph-vm)"
+  description = "Default Proxmox datastore for VM disks when vm_datastores is empty (e.g., disk1, local-lvm)"
   type        = string
   default     = "disk1"
+}
+
+variable "vm_datastores" {
+  description = "Optional list of Proxmox datastores to distribute VM disks across round-robin (overrides vm_datastore if non-empty)"
+  type        = list(string)
+  default     = []
 }
 
 variable "iso_datastore" {

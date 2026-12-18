@@ -69,4 +69,5 @@ locals {
   jumpbox_ip = var.use_dhcp ? "dhcp" : "${var.network_ip_prefix}.${var.network_ip_start + 19}"
 
   primary_cp_ip = local.cp_ips[0]
+  vm_datastores = length(var.vm_datastores) > 0 ? var.vm_datastores : [var.vm_datastore]
 }

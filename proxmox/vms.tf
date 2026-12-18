@@ -23,7 +23,7 @@ resource "proxmox_virtual_environment_vm" "control_plane" {
   scsi_hardware = "virtio-scsi-single"
 
   disk {
-    datastore_id = var.vm_datastore
+    datastore_id = element(local.vm_datastores, count.index)
     import_from  = proxmox_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index)].id
     interface    = "scsi0"
     iothread     = true
@@ -38,7 +38,7 @@ resource "proxmox_virtual_environment_vm" "control_plane" {
   }
 
   initialization {
-    datastore_id      = var.vm_datastore
+    datastore_id      = element(local.vm_datastores, count.index)
     user_data_file_id = proxmox_virtual_environment_file.cp_cloud_init[count.index].id
 
     ip_config {
@@ -79,7 +79,7 @@ resource "proxmox_virtual_environment_vm" "worker" {
   scsi_hardware = "virtio-scsi-single"
 
   disk {
-    datastore_id = var.vm_datastore
+    datastore_id = element(local.vm_datastores, count.index + var.control_plane_count)
     import_from  = proxmox_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index + var.control_plane_count)].id
     interface    = "scsi0"
     iothread     = true
@@ -94,7 +94,7 @@ resource "proxmox_virtual_environment_vm" "worker" {
   }
 
   initialization {
-    datastore_id      = var.vm_datastore
+    datastore_id      = element(local.vm_datastores, count.index + var.control_plane_count)
     user_data_file_id = proxmox_virtual_environment_file.worker_cloud_init[count.index].id
 
     ip_config {
@@ -137,7 +137,7 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
   scsi_hardware = "virtio-scsi-single"
 
   disk {
-    datastore_id = var.vm_datastore
+    datastore_id = element(local.vm_datastores, 0)
     import_from  = proxmox_download_file.ubuntu_cloud_image[var.proxmox_nodes[0]].id
     interface    = "scsi0"
     iothread     = true
@@ -152,7 +152,7 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
   }
 
   initialization {
-    datastore_id      = var.vm_datastore
+    datastore_id      = element(local.vm_datastores, 0)
     user_data_file_id = proxmox_virtual_environment_file.jumpbox_cloud_init[0].id
 
     ip_config {

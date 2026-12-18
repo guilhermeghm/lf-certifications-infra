@@ -13,6 +13,8 @@ proxmox_insecure = true
 proxmox_nodes = ["server1", "server2", "server3"]
 
 vm_datastore       = "disk1"
+# Or spread VMs round-robin across multiple datastores:
+# vm_datastores    = ["disk1", "local-lvm"]
 iso_datastore      = "disk1"
 snippets_datastore = "disk1"
 shared_iso_storage = true
