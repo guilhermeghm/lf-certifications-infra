@@ -41,31 +41,43 @@ variable "proxmox_ssh_username" {
 variable "proxmox_nodes" {
   description = "List of Proxmox cluster node names to distribute VMs across round-robin"
   type        = list(string)
-  default     = ["pve"]
+  default     = ["server1", "server2", "server3"]
 }
 
 variable "vm_datastore" {
-  description = "Proxmox datastore for VM disks (e.g., local-lvm, ceph-vm)"
+  description = "Default Proxmox datastore for VM disks when vm_datastores is empty (e.g., disk1, local-lvm)"
   type        = string
-  default     = "local-lvm"
+  default     = "disk1"
+}
+
+variable "vm_datastores" {
+  description = "Optional list of Proxmox datastores to distribute VM disks across round-robin (overrides vm_datastore if non-empty)"
+  type        = list(string)
+  default     = []
+}
+
+variable "node_datastores" {
+  description = "Optional map of Proxmox node name -> datastore ID for node-local disks (e.g., { server1 = \"ssd1\", server2 = \"local-lvm\" })."
+  type        = map(string)
+  default     = {}
 }
 
 variable "iso_datastore" {
   description = "Proxmox datastore for downloaded cloud images (must support 'iso' or 'import' content)"
   type        = string
-  default     = "local"
+  default     = "disk1"
 }
 
 variable "snippets_datastore" {
   description = "Proxmox datastore for cloud-init snippets (must have 'snippets' content enabled)"
   type        = string
-  default     = "local"
+  default     = "disk1"
 }
 
 variable "shared_iso_storage" {
   description = "Set true if iso_datastore is shared across all proxmox_nodes (e.g., NFS/CephFS); false downloads once per node"
   type        = bool
-  default     = false
+  default     = true
 }
 
 # =============================================================================
@@ -119,13 +131,13 @@ variable "use_dhcp" {
 variable "network_ip_prefix" {
   description = "First 3 octets of the subnet for static IPs (e.g., 192.168.1)"
   type        = string
-  default     = "192.168.1"
+  default     = "172.16.1"
 }
 
 variable "network_ip_start" {
   description = "Starting last octet: CPs start at +0, workers at +10, jumpbox at +50"
   type        = number
-  default     = 210
+  default     = 150
 }
 
 variable "network_cidr_mask" {
@@ -137,7 +149,7 @@ variable "network_cidr_mask" {
 variable "network_gateway" {
   description = "Default gateway IP for static IP mode"
   type        = string
-  default     = "192.168.1.1"
+  default     = "172.16.1.1"
 }
 
 variable "dns_servers" {
@@ -220,7 +232,7 @@ variable "worker_disk_gb" {
 variable "kubernetes_version" {
   description = "Kubernetes minor.patch version to install from pkgs.k8s.io (e.g., 1.32)"
   type        = string
-  default     = "1.32"
+  default     = "1.37"
 }
 
 variable "bootstrap_cluster" {
@@ -273,7 +285,7 @@ variable "enable_metallb" {
 variable "metallb_ip_range" {
   description = "IP range for MetalLB L2 pool (e.g., 192.168.1.240-192.168.1.250)"
   type        = string
-  default     = "192.168.1.240-192.168.1.250"
+  default     = "172.16.1.240-172.16.1.250"
 }
 
 variable "enable_addons" {

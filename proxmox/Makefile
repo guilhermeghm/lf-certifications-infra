@@ -1,27 +1,31 @@
-PROFILE ?= standard
-TFVARS  ?= terraform.tfvars
-VM_USER ?= ubuntu
+PROFILE    ?= cka
+TFVARS     ?= terraform.tfvars
+VM_USER    ?= ubuntu
+EXTRA_ARGS ?=
 
-.PHONY: init plan up destroy kubeconfig reset fmt validate
+.PHONY: init workspace plan up destroy kubeconfig reset fmt validate
 
 init:
 	terraform init
 
-plan:
-	terraform plan -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars
+workspace:
+	@terraform workspace select -or-create $(PROFILE) >/dev/null
 
-up:
-	terraform apply -auto-approve -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars
+plan: workspace
+	terraform plan -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars $(EXTRA_ARGS)
 
-destroy:
-	terraform destroy -auto-approve -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars
+up: workspace
+	terraform apply -auto-approve -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars $(EXTRA_ARGS)
 
-kubeconfig:
+destroy: workspace
+	terraform destroy -auto-approve -var-file=$(TFVARS) -var-file=profiles/$(PROFILE).tfvars $(EXTRA_ARGS)
+
+kubeconfig: workspace
 	@CP_IP=$$(terraform output -raw primary_cp_ip); \
 	CLUSTER=$$(grep -E '^cluster_name' profiles/$(PROFILE).tfvars | awk -F'"' '{print $$2}'); \
 	./scripts/fetch-kubeconfig.sh $(VM_USER)@$$CP_IP $$CLUSTER
 
-reset:
+reset: workspace
 	./scripts/reset-cluster.sh $(VM_USER)
 
 fmt:

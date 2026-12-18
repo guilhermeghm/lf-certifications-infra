@@ -23,22 +23,30 @@ Reproducible, fast-to-recreate homelab infrastructure for practicing **Kubernete
    ```bash
    cd proxmox
    cp terraform.tfvars.example terraform.tfvars
-   export PROXMOX_VE_API_TOKEN="terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+   export PROXMOX_VE_API_TOKEN='terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
    ```
 3. Provision a study profile:
    ```bash
    make init
-   make up PROFILE=ckne       # standard | ha | cks | ckne
+   make up PROFILE=ckne       # cka | ckad | cks | ckne | cnpe
    make kubeconfig PROFILE=ckne
    ```
 
 ## Study Profiles
 
-| Profile | Topology | CNI | Best For |
-|---|---|---|---|
-| `standard` | 1 CP + 2 Workers | Calico | CKA / CKAD / general labs |
-| `ha` | 3 CP + 2 Workers + Jumpbox | Cilium | CKA HA control plane, etcd quorum & backup/restore |
-| `cks` | 1 CP + 2 Workers + Jumpbox | Cilium | CKS (API server audit logging, AppArmor, Trivy) |
-| `ckne` | 1 CP + 2 Workers + Jumpbox | Cilium + Hubble | CKNE / CNPE (eBPF, Hubble, Gateway API, MetalLB) |
+Defaults to **Kubernetes v1.37** (matching the current Linux Foundation CKA/CKAD/CKS exam environment). Each profile uses its own Terraform workspace and non-overlapping VMIDs/IPs so you can run **multiple clusters simultaneously**:
+
+| Profile | VMIDs | VM IPs (`172.16.1.x`) | Topology | CNI | Highlights |
+|---|---|---|---|---|---|
+| `cka` | `500–519` | `.100–.119` | 1 CP + 2 Workers | Calico | Cluster admin, Gateway API, metrics-server, local-path storage |
+| `ckad` | `520–539` | `.120–.139` | 1 CP + 2 Workers | Calico | Fast app dev, workloads, NetworkPolicies, Gateway API |
+| `cks` | `540–559` | `.140–.159` | 1 CP + 2 Workers + Jumpbox | Cilium | API server audit logging, AppArmor, Trivy |
+| `ckne` | `560–579` | `.160–.179` | 1 CP + 2 Workers + Jumpbox | Cilium + Hubble | eBPF, Hubble observability, Gateway API, MetalLB (`.230–.239`) |
+| `cnpe` | `580–599` | `.180–.199` | 1 CP + 2 Workers + Jumpbox | Cilium + Hubble | Platform engineering, Gateway API, MetalLB (`.240–.249`) |
+
+Override any sizing or topology option via `EXTRA_ARGS`:
+```bash
+make up PROFILE=cka EXTRA_ARGS="-var='control_plane_count=3' -var='worker_count=3'"
+```
 
 See [proxmox/README.md](proxmox/README.md) for full documentation, manual `kubeadm` mode, soft resets, and Terraform state details.

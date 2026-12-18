@@ -4,47 +4,87 @@ Provision reproducible multi-node Kubernetes clusters on a **Proxmox VE cluster*
 
 ---
 
-## 1. Proxmox-Side Setup (One-Time)
+## 1. Local Machine Setup (macOS / Linux)
 
-Run these steps once on your Proxmox VE cluster before running Terraform.
-
-### A. Create a Terraform Role, User & API Token
-SSH into any Proxmox node (as `root`) and run:
+Install the required CLI tools on your local workstation (not on Proxmox):
 
 ```bash
-# 1. Create a role with the permissions needed by bpg/proxmox
-pveum role add TerraformProv -privs "Datastore.Allocate Datastore.AllocateSpace Datastore.AllocateTemplate Datastore.Audit Pool.Allocate Sys.Audit Sys.Console Sys.Modify SDN.Use VM.Allocate VM.Audit VM.Clone VM.Config.CDROM VM.Config.Cloudinit VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.Migrate VM.Monitor VM.PowerMgmt"
-
-# 2. Create the user and assign the role
-pveum user add terraform@pve
-pveum aclmod / -user terraform@pve -role TerraformProv
-
-# 3. Generate an API token (copy the secret value shown once!)
-pveum user token add terraform@pve provider --privsep=0
+# macOS (Homebrew)
+brew install terraform jq kubernetes-cli
 ```
 
-### B. Enable `Snippets` and `ISO` Content on Storage
-`bpg/proxmox` uploads cloud-init files as **snippets** and downloads the Ubuntu cloud image as an **ISO**:
-
-- **CLI** (on Proxmox):
-  ```bash
-  pvesm set local --content iso,vztmpl,backup,snippets
-  ```
-- **Web UI**: **Datacenter → Storage → `local` → Edit → Content** → select **ISO image** and **Snippets**.
-
-*(If your `local` storage is not shared across nodes, keep `shared_iso_storage = false` in `terraform.tfvars` so Terraform downloads the image to each node in `proxmox_nodes`.)*
-
-### C. Configure SSH Agent Access to Proxmox
-`bpg/proxmox` uses SSH (via your local `ssh-agent`) to upload cloud-init snippets:
+Ensure you have an SSH keypair and it is loaded into `ssh-agent` (`bpg/proxmox` uses your local SSH agent to upload cloud-init snippets to Proxmox):
 
 ```bash
-ssh-copy-id root@pve1.homelab.local
+# Only if you don't already have an SSH key
+ssh-keygen -t ed25519 -C "homelab"
+
+# Start ssh-agent and add your key
+eval "$(ssh-agent -s)"
 ssh-add ~/.ssh/id_ed25519
 ```
 
 ---
 
-## 2. Secrets & Configuration
+## 2. Proxmox-Side Setup (One-Time, From Scratch)
+
+You can do this completely via the **Proxmox Web UI** (no local Proxmox CLI needed), or using the **Shell** tab built into the Proxmox Web UI (`pveum` and `pvesm` are already installed on every Proxmox node).
+
+### A. Create a Terraform Role, User & API Token
+
+#### Option 1: Proxmox Web UI (Click-by-Click)
+1. **Create Role**: Go to **Datacenter → Permissions → Roles → Create**:
+   - **Name**: `TerraformProv`
+   - **Privileges**: Select:
+     `Datastore.Allocate`, `Datastore.AllocateSpace`, `Datastore.AllocateTemplate`, `Datastore.Audit`, `Pool.Allocate`, `SDN.Use`, `Sys.Audit`, `Sys.Console`, `Sys.Modify`, `VM.Allocate`, `VM.Audit`, `VM.Clone`, `VM.Config.CDROM`, `VM.Config.Cloudinit`, `VM.Config.CPU`, `VM.Config.Disk`, `VM.Config.HWType`, `VM.Config.Memory`, `VM.Config.Network`, `VM.Config.Options`, `VM.GuestAgent.Audit`, `VM.Migrate`, `VM.PowerMgmt`
+2. **Create User**: Go to **Datacenter → Permissions → Users → Add**:
+   - **User name**: `terraform`
+   - **Realm**: `Proxmox VE authentication server` (`pve`)
+3. **Assign Permissions**: Go to **Datacenter → Permissions → Add → User Permission**:
+   - **Path**: `/`
+   - **User**: `terraform@pve`
+   - **Role**: `TerraformProv`
+4. **Create API Token**: Go to **Datacenter → Permissions → API Tokens → Add**:
+   - **User**: `terraform@pve`
+   - **Token ID**: `provider`
+   - **Privilege Separation**: **Unchecked** (`privsep=0`)
+   - Click **Add** and **copy the Token Secret immediately** (it is only shown once).
+
+#### Option 2: Proxmox Web UI → Node → Shell
+Open any node in the Proxmox Web UI, click **Shell** (top-right), and run:
+
+```bash
+pveum role add TerraformProv -privs "Datastore.Allocate Datastore.AllocateSpace Datastore.AllocateTemplate Datastore.Audit Pool.Allocate Sys.Audit Sys.Console Sys.Modify SDN.Use VM.Allocate VM.Audit VM.Clone VM.Config.CDROM VM.Config.Cloudinit VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.GuestAgent.Audit VM.Migrate VM.PowerMgmt"
+pveum user add terraform@pve
+pveum aclmod / -user terraform@pve -role TerraformProv
+pveum user token add terraform@pve provider --privsep=0
+```
+
+### B. Enable `Snippets` and `Import` Content on Storage
+Terraform uploads cloud-init files as **snippets** and downloads the Ubuntu cloud image into **Import** storage:
+
+- **Web UI**: Go to **Datacenter → Storage → `local` → Edit → Content** and make sure **Disk image**, **Import**, and **Snippets** are selected.
+- **Or in Proxmox Node Shell**:
+  ```bash
+  pvesm set disk1 --content images,iso,snippets,import
+  ```
+
+*(If `local` is not shared across your Proxmox cluster nodes, keep `shared_iso_storage = false` in `terraform.tfvars` so Terraform downloads the image to each node in `proxmox_nodes`.)*
+
+### C. Allow SSH Key Access to Proxmox Nodes
+`bpg/proxmox` connects over SSH to upload cloud-init snippets. Copy your public key (`cat ~/.ssh/id_ed25519.pub`) to your Proxmox nodes:
+
+```bash
+# In a Proxmox cluster, /root/.ssh/authorized_keys is shared via pmxcfs,
+# so copying to one node replicates to all nodes.
+ssh-copy-id root@server1.homelab.local
+```
+
+*(If password SSH is disabled on Proxmox, open each node's **Shell** in the Proxmox Web UI and append your public key to `/root/.ssh/authorized_keys`.)*
+
+---
+
+## 3. Secrets & Configuration
 
 Never commit secrets to Git. Keep `terraform.tfvars` (which is gitignored) for non-secret settings and pass credentials via **environment variables**:
 
@@ -54,21 +94,52 @@ cp terraform.tfvars.example terraform.tfvars
 # Edit terraform.tfvars with your endpoint, proxmox_nodes, datastores, and subnet
 
 # Set your API token in the environment (or inject via 1Password / Bitwarden / direnv)
-export PROXMOX_VE_API_TOKEN="terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+export PROXMOX_VE_API_TOKEN='terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
 ```
 
 *(Alternatively, `export TF_VAR_proxmox_api_token="..."` also works.)*
 
 ---
 
-## 3. Usage
+## 4. Usage
 
 ```bash
 make init
-make up PROFILE=ckne       # standard | ha | cks | ckne
+make up PROFILE=ckne       # cka | ckad | cks | ckne | cnpe
 make kubeconfig PROFILE=ckne
 export KUBECONFIG=~/.kube/config-k8s-ckne
 kubectl get nodes -o wide
+```
+
+### Running Multiple Profiles Simultaneously
+Each `make` target automatically selects a dedicated Terraform workspace (`terraform workspace select -or-create <PROFILE>`), and each profile in `profiles/*.tfvars` uses non-overlapping `vm_id_start`, `network_ip_start`, and `metallb_ip_range` values—so you can run `cka`, `cks`, `ckne`, etc. side-by-side without conflicts. Each profile also exports its kubeconfig to a separate file (`~/.kube/config-k8s-<profile>`), so fetching one profile never overwrites another.
+
+### Extra Parameters (HA, More Nodes, Custom K8s Version)
+Pass any Terraform variable override via `EXTRA_ARGS`:
+```bash
+# HA control plane (3 CPs) + 3 workers
+make up PROFILE=cka EXTRA_ARGS="-var='control_plane_count=3' -var='worker_count=3'"
+
+# Specific Kubernetes version for upgrade practice
+make up PROFILE=cka EXTRA_ARGS="-var='kubernetes_version=1.36'"
+```
+
+### Multiple or Node-Local Datastores
+By default, all VM disks use `vm_datastore` (e.g., `"disk1"`). To spread VMs across multiple datastores or use a disk that only exists on one Proxmox host:
+```hcl
+# Option A: Round-robin across multiple datastores
+vm_datastores = ["disk1", "local-lvm"]
+
+# Option B: Map specific Proxmox hosts to their own local disk
+node_datastores = {
+  server1 = "local-lvm"
+  server2 = "disk1"
+  server3 = "disk1"
+}
+```
+Or pin a single profile to one host and disk via `EXTRA_ARGS`:
+```bash
+make up PROFILE=cnpe EXTRA_ARGS="-var='proxmox_nodes=["server1"]' -var='vm_datastore=local-lvm'"
 ```
 
 ### Recreation & Manual Practice
@@ -84,7 +155,7 @@ kubectl get nodes -o wide
 
 ---
 
-## 4. Terraform State
+## 5. Terraform State
 
 - **Default (Local)**: State is stored locally in `proxmox/terraform.tfstate` (already in `.gitignore`).
   > **Note**: `terraform.tfstate` contains sensitive values in plaintext (such as the generated `kubeadm` bootstrap token). Do not commit or share it.

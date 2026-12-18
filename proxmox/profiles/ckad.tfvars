@@ -1,5 +1,7 @@
-# Standard 1 Control Plane + 2 Workers (CKA / CKAD)
-cluster_name        = "k8s-standard"
+# CKAD (Certified Kubernetes Application Developer)
+cluster_name        = "k8s-ckad"
+vm_id_start         = 520
+network_ip_start    = 120
 control_plane_count = 1
 worker_count        = 2
 create_jumpbox      = false

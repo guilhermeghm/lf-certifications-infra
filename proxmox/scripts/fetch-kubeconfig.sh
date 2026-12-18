@@ -12,7 +12,7 @@ DEST="$HOME/.kube/config-${CLUSTER_NAME}"
 
 mkdir -p "$HOME/.kube"
 echo "Fetching kubeconfig from $TARGET -> $DEST"
-scp -o StrictHostKeyChecking=accept-new "${TARGET}:~/.kube/config" "$DEST"
+scp -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "${TARGET}:~/.kube/config" "$DEST"
 chmod 600 "$DEST"
 
 echo ""
