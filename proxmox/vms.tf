@@ -119,7 +119,7 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
   description = "Kubernetes exam workstation / jumpbox (${var.cluster_name})"
   tags        = ["k8s", "jumpbox", var.cluster_name]
   node_name   = element(var.proxmox_nodes, 0)
-  vm_id       = var.vm_id_start + 50
+  vm_id       = var.vm_id_start + 19
 
   agent {
     enabled = true
