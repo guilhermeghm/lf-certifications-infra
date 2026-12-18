@@ -124,6 +124,24 @@ make up PROFILE=cka EXTRA_ARGS="-var='control_plane_count=3' -var='worker_count=
 make up PROFILE=cka EXTRA_ARGS="-var='kubernetes_version=1.36'"
 ```
 
+### Multiple or Node-Local Datastores
+By default, all VM disks use `vm_datastore` (e.g., `"disk1"`). To spread VMs across multiple datastores or use a disk that only exists on one Proxmox host:
+```hcl
+# Option A: Round-robin across multiple datastores
+vm_datastores = ["disk1", "local-lvm"]
+
+# Option B: Map specific Proxmox hosts to their own local disk
+node_datastores = {
+  server1 = "local-lvm"
+  server2 = "disk1"
+  server3 = "disk1"
+}
+```
+Or pin a single profile to one host and disk via `EXTRA_ARGS`:
+```bash
+make up PROFILE=cnpe EXTRA_ARGS="-var='proxmox_nodes=["server1"]' -var='vm_datastore=local-lvm'"
+```
+
 ### Recreation & Manual Practice
 - **Full recreation (clean VMs in ~2–3 min)**:
   ```bash
