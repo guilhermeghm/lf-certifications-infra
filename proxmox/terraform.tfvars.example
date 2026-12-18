@@ -15,6 +15,8 @@ proxmox_nodes = ["server1", "server2", "server3"]
 vm_datastore       = "disk1"
 # Or spread VMs round-robin across multiple datastores:
 # vm_datastores    = ["disk1", "local-lvm"]
+# Or map each Proxmox node to its own local disk:
+# node_datastores  = { server1 = "local-lvm", server2 = "ssd2", server3 = "disk1" }
 iso_datastore      = "disk1"
 snippets_datastore = "disk1"
 shared_iso_storage = true

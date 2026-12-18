@@ -56,6 +56,12 @@ variable "vm_datastores" {
   default     = []
 }
 
+variable "node_datastores" {
+  description = "Optional map of Proxmox node name -> datastore ID for node-local disks (e.g., { server1 = \"ssd1\", server2 = \"local-lvm\" })."
+  type        = map(string)
+  default     = {}
+}
+
 variable "iso_datastore" {
   description = "Proxmox datastore for downloaded cloud images (must support 'iso' or 'import' content)"
   type        = string
