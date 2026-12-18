@@ -20,7 +20,7 @@ for ip in $WORKER_IPS $CP_IPS; do
     continue
   fi
   echo "=== Resetting Kubernetes on $ip ==="
-  ssh -o StrictHostKeyChecking=accept-new "${VM_USER}@${ip}" \
+  ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "${VM_USER}@${ip}" \
     "sudo kubeadm reset -f && sudo rm -rf /etc/cni/net.d /var/lib/etcd ~/.kube/config && sudo systemctl restart containerd"
 done
 

@@ -1,5 +1,7 @@
 # CKS Security-Hardened Profile (Audit logging, AppArmor, Trivy, Cilium)
 cluster_name        = "k8s-cks"
+vm_id_start         = 540
+network_ip_start    = 140
 control_plane_count = 1
 worker_count        = 2
 create_jumpbox      = true

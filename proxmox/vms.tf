@@ -24,7 +24,7 @@ resource "proxmox_virtual_environment_vm" "control_plane" {
 
   disk {
     datastore_id = var.vm_datastore
-    import_from  = proxmox_virtual_environment_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index)].id
+    import_from  = proxmox_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index)].id
     interface    = "scsi0"
     iothread     = true
     discard      = "on"
@@ -80,7 +80,7 @@ resource "proxmox_virtual_environment_vm" "worker" {
 
   disk {
     datastore_id = var.vm_datastore
-    import_from  = proxmox_virtual_environment_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index + var.control_plane_count)].id
+    import_from  = proxmox_download_file.ubuntu_cloud_image[var.shared_iso_storage ? var.proxmox_nodes[0] : element(var.proxmox_nodes, count.index + var.control_plane_count)].id
     interface    = "scsi0"
     iothread     = true
     discard      = "on"
@@ -138,7 +138,7 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
 
   disk {
     datastore_id = var.vm_datastore
-    import_from  = proxmox_virtual_environment_download_file.ubuntu_cloud_image[var.proxmox_nodes[0]].id
+    import_from  = proxmox_download_file.ubuntu_cloud_image[var.proxmox_nodes[0]].id
     interface    = "scsi0"
     iothread     = true
     discard      = "on"

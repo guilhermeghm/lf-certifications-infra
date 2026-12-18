@@ -1,28 +1,28 @@
 # Copy to terraform.tfvars (gitignored) and fill in your non-secret Proxmox settings.
 # Secrets (API token / password) should be passed via environment variables instead of files:
-#   export PROXMOX_VE_API_TOKEN="terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-#   # or: export TF_VAR_proxmox_api_token="terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+#   export PROXMOX_VE_API_TOKEN='terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
+#   # or: export TF_VAR_proxmox_api_token='terraform@pve!provider=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
 #
 # Combine with a study profile:
 #   make up PROFILE=ckne
 
-proxmox_endpoint = "https://pve.homelab.local:8006/"
+proxmox_endpoint = "https://server1.homelab.local:8006/"
 proxmox_insecure = true
 
 # List all Proxmox nodes in your cluster to spread VMs across them
-proxmox_nodes = ["pve1", "pve2"]
+proxmox_nodes = ["server1", "server2", "server3"]
 
-vm_datastore       = "local-lvm"
-iso_datastore      = "local"
-snippets_datastore = "local"
-shared_iso_storage = false
+vm_datastore       = "disk1"
+iso_datastore      = "disk1"
+snippets_datastore = "disk1"
+shared_iso_storage = true
 
 ssh_public_key_path = "~/.ssh/id_ed25519.pub"
 
 network_bridge    = "vmbr0"
 use_dhcp          = false
-network_ip_prefix = "192.168.1"
-network_ip_start  = 210
+network_ip_prefix = "172.16.1"
+network_ip_start  = 150
 network_cidr_mask = 24
-network_gateway   = "192.168.1.1"
+network_gateway   = "172.16.1.1"
 dns_servers       = ["1.1.1.1", "8.8.8.8"]

@@ -15,7 +15,7 @@ resource "proxmox_virtual_environment_file" "cp_cloud_init" {
 
   source_raw {
     file_name = "${var.cluster_name}-cp-${count.index}-cloud-init.yaml"
-    data = yamlencode({
+    data = "#cloud-config\n${yamlencode({
       hostname         = "${var.cluster_name}-cp-${count.index}"
       manage_etc_hosts = true
       users = [
@@ -59,7 +59,7 @@ resource "proxmox_virtual_environment_file" "cp_cloud_init" {
       runcmd = [
         ["/usr/local/bin/node-init.sh"]
       ]
-    })
+    })}"
   }
 }
 
@@ -72,7 +72,7 @@ resource "proxmox_virtual_environment_file" "worker_cloud_init" {
 
   source_raw {
     file_name = "${var.cluster_name}-worker-${count.index}-cloud-init.yaml"
-    data = yamlencode({
+    data = "#cloud-config\n${yamlencode({
       hostname         = "${var.cluster_name}-worker-${count.index}"
       manage_etc_hosts = true
       users = [
@@ -103,7 +103,7 @@ resource "proxmox_virtual_environment_file" "worker_cloud_init" {
       runcmd = [
         ["/usr/local/bin/node-init.sh"]
       ]
-    })
+    })}"
   }
 }
 
@@ -116,7 +116,7 @@ resource "proxmox_virtual_environment_file" "jumpbox_cloud_init" {
 
   source_raw {
     file_name = "${var.cluster_name}-jumpbox-cloud-init.yaml"
-    data = yamlencode({
+    data = "#cloud-config\n${yamlencode({
       hostname         = "${var.cluster_name}-jumpbox"
       manage_etc_hosts = true
       users = [
@@ -141,6 +141,6 @@ resource "proxmox_virtual_environment_file" "jumpbox_cloud_init" {
       runcmd = [
         ["/usr/local/bin/node-init.sh"]
       ]
-    })
+    })}"
   }
 }
