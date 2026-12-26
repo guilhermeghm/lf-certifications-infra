@@ -32,12 +32,6 @@ variable "proxmox_insecure" {
   default     = true
 }
 
-variable "proxmox_ssh_username" {
-  description = "SSH username on Proxmox host (used by bpg/proxmox for snippet uploads)"
-  type        = string
-  default     = "root"
-}
-
 variable "proxmox_nodes" {
   description = "List of Proxmox cluster node names to distribute VMs across round-robin"
   type        = list(string)
@@ -63,13 +57,7 @@ variable "node_datastores" {
 }
 
 variable "iso_datastore" {
-  description = "Proxmox datastore for downloaded cloud images (must support 'iso' or 'import' content)"
-  type        = string
-  default     = "disk1"
-}
-
-variable "snippets_datastore" {
-  description = "Proxmox datastore for cloud-init snippets (must have 'snippets' content enabled)"
+  description = "Proxmox datastore for downloaded cloud images and the temporary cloud-init seed ISO (must allow both 'iso' and 'import' content)"
   type        = string
   default     = "disk1"
 }

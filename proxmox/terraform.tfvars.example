@@ -18,10 +18,9 @@ vm_datastore       = "disk1"
 # Or map each Proxmox node to its own local disk:
 # node_datastores  = { server1 = "local-lvm", server2 = "ssd2", server3 = "disk1" }
 iso_datastore      = "disk1"
-snippets_datastore = "disk1"
 shared_iso_storage = true
 
-ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+ssh_public_key_path = "~/.ssh/id_ed25519.pub" # public key injected into the VMs
 
 network_bridge    = "vmbr0"
 use_dhcp          = false

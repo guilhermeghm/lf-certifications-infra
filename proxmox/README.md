@@ -13,15 +13,11 @@ Install the required CLI tools on your local workstation (not on Proxmox):
 brew install terraform jq kubernetes-cli
 ```
 
-Ensure you have an SSH keypair and it is loaded into `ssh-agent` (`bpg/proxmox` uses your local SSH agent to upload cloud-init snippets to Proxmox):
+Ensure you have an SSH keypair. Terraform only uses its public key, which cloud-init installs in the VMs so you can log in. Terraform itself needs no SSH access to the Proxmox nodes.
 
 ```bash
 # Only if you don't already have an SSH key
 ssh-keygen -t ed25519 -C "homelab"
-
-# Start ssh-agent and add your key
-eval "$(ssh-agent -s)"
-ssh-add ~/.ssh/id_ed25519
 ```
 
 ---
@@ -60,27 +56,25 @@ pveum aclmod / -user terraform@pve -role TerraformProv
 pveum user token add terraform@pve provider --privsep=0
 ```
 
-### B. Enable `Snippets` and `Import` Content on Storage
-Terraform uploads cloud-init files as **snippets** and downloads the Ubuntu cloud image into **Import** storage:
+### B. Enable `ISO` and `Import` Content on Storage
+Terraform downloads the Ubuntu cloud image into **Import** storage and delivers each VM's cloud-init seed as a temporary **ISO**, both through the API:
 
-- **Web UI**: Go to **Datacenter → Storage → `local` → Edit → Content** and make sure **Disk image**, **Import**, and **Snippets** are selected.
+- **Web UI**: Go to **Datacenter → Storage → `local` → Edit → Content** and make sure **Disk image**, **ISO image**, and **Import** are selected.
 - **Or in Proxmox Node Shell**:
   ```bash
-  pvesm set disk1 --content images,iso,snippets,import
+  pvesm set disk1 --content images,iso,import
   ```
 
 *(If `local` is not shared across your Proxmox cluster nodes, keep `shared_iso_storage = false` in `terraform.tfvars` so Terraform downloads the image to each node in `proxmox_nodes`.)*
 
-### C. Allow SSH Key Access to Proxmox Nodes
-`bpg/proxmox` connects over SSH to upload cloud-init snippets. Copy your public key (`cat ~/.ssh/id_ed25519.pub`) to your Proxmox nodes:
+### C. Token Privileges for Cloud-Init
+`proxmox_cloudinit_bootstrap` attaches the seed ISO, starts the VM, and reads cloud-init's result through the QEMU guest agent. Besides the usual VM and datastore privileges, the token's role needs `Datastore.AllocateTemplate` (ISO upload), `VM.Config.CDROM` and `VM.GuestAgent.FileRead`:
 
 ```bash
-# In a Proxmox cluster, /root/.ssh/authorized_keys is shared via pmxcfs,
-# so copying to one node replicates to all nodes.
-ssh-copy-id root@server1.homelab.local
+pveum role modify TerraformProv --append 1 --privs VM.GuestAgent.FileRead
 ```
 
-*(If password SSH is disabled on Proxmox, open each node's **Shell** in the Proxmox Web UI and append your public key to `/root/.ssh/authorized_keys`.)*
+cloud-init applies the seed on a VM's first boot only. Changing the user data later means replacing the VM (`make up` after `make destroy`).
 
 ---
 
