@@ -14,6 +14,10 @@ mkdir -p "$HOME/.kube"
 echo "Fetching kubeconfig from $TARGET -> $DEST"
 scp -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "${TARGET}:~/.kube/config" "$DEST"
 chmod 600 "$DEST"
+# Unique user name per cluster, otherwise merged kubeconfigs share the first "kubernetes-admin" credentials.
+sed -e "s/^- name: kubernetes-admin\$/- name: kubernetes-admin-${CLUSTER_NAME}/" \
+    -e "s/^    user: kubernetes-admin\$/    user: kubernetes-admin-${CLUSTER_NAME}/" "$DEST" > "${DEST}.tmp" && mv "${DEST}.tmp" "$DEST"
+chmod 600 "$DEST"
 
 echo ""
 echo "Done! Use it with:"
