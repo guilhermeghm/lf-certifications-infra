@@ -11,6 +11,15 @@ resource "proxmox_virtual_environment_vm" "control_plane" {
     enabled = true
   }
 
+  # proxmox_cloudinit_bootstrap attaches the seed and starts the VM.
+  started         = false
+  stop_on_destroy = true
+
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
+  }
+
   cpu {
     cores = var.cp_cores
     type  = "host"
@@ -37,20 +46,8 @@ resource "proxmox_virtual_environment_vm" "control_plane" {
     vlan_id = var.vlan_id
   }
 
-  initialization {
-    datastore_id      = lookup(var.node_datastores, element(var.proxmox_nodes, count.index), element(local.vm_datastores, count.index))
-    user_data_file_id = proxmox_virtual_environment_file.cp_cloud_init[count.index].id
-
-    ip_config {
-      ipv4 {
-        address = var.use_dhcp ? "dhcp" : "${local.cp_ips[count.index]}/${var.network_cidr_mask}"
-        gateway = var.use_dhcp ? null : var.network_gateway
-      }
-    }
-
-    dns {
-      servers = var.dns_servers
-    }
+  lifecycle {
+    ignore_changes = [started]
   }
 }
 
@@ -65,6 +62,14 @@ resource "proxmox_virtual_environment_vm" "worker" {
 
   agent {
     enabled = true
+  }
+
+  started         = false
+  stop_on_destroy = true
+
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
   }
 
   cpu {
@@ -93,20 +98,8 @@ resource "proxmox_virtual_environment_vm" "worker" {
     vlan_id = var.vlan_id
   }
 
-  initialization {
-    datastore_id      = lookup(var.node_datastores, element(var.proxmox_nodes, count.index + var.control_plane_count), element(local.vm_datastores, count.index + var.control_plane_count))
-    user_data_file_id = proxmox_virtual_environment_file.worker_cloud_init[count.index].id
-
-    ip_config {
-      ipv4 {
-        address = var.use_dhcp ? "dhcp" : "${local.worker_ips[count.index]}/${var.network_cidr_mask}"
-        gateway = var.use_dhcp ? null : var.network_gateway
-      }
-    }
-
-    dns {
-      servers = var.dns_servers
-    }
+  lifecycle {
+    ignore_changes = [started]
   }
 
   depends_on = [proxmox_virtual_environment_vm.control_plane]
@@ -123,6 +116,14 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
 
   agent {
     enabled = true
+  }
+
+  started         = false
+  stop_on_destroy = true
+
+  cdrom {
+    interface = "ide0"
+    file_id   = "none"
   }
 
   cpu {
@@ -151,19 +152,7 @@ resource "proxmox_virtual_environment_vm" "jumpbox" {
     vlan_id = var.vlan_id
   }
 
-  initialization {
-    datastore_id      = lookup(var.node_datastores, element(var.proxmox_nodes, 0), element(local.vm_datastores, 0))
-    user_data_file_id = proxmox_virtual_environment_file.jumpbox_cloud_init[0].id
-
-    ip_config {
-      ipv4 {
-        address = var.use_dhcp ? "dhcp" : "${local.jumpbox_ip}/${var.network_cidr_mask}"
-        gateway = var.use_dhcp ? null : var.network_gateway
-      }
-    }
-
-    dns {
-      servers = var.dns_servers
-    }
+  lifecycle {
+    ignore_changes = [started]
   }
 }

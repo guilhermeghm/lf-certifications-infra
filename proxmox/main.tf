@@ -19,11 +19,6 @@ provider "proxmox" {
   username  = var.proxmox_username
   password  = var.proxmox_password
   insecure  = var.proxmox_insecure
-
-  ssh {
-    agent    = true
-    username = var.proxmox_ssh_username
-  }
 }
 
 # Deterministic kubeadm bootstrap token (<6-char>.<16-char>) so nodes can join
